@@ -21,7 +21,7 @@ except ImportError:  # 非 Windows 环境下仍可运行界面
     winsound = None
 
 APP_NAME = "EyeRest25"
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 CONFIG_DIR = os.path.join(os.environ.get("APPDATA", os.path.expanduser("~")), APP_NAME)
 CONFIG_PATH = os.path.join(CONFIG_DIR, "config.json")
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
@@ -33,6 +33,7 @@ DEFAULT_CONFIG = {
     "look_far_seconds": 20,    # 其中前 20 秒远眺
     "autostart": False,
     "sound": True,
+    "show_panel": False,       # 默认不显示桌面面板，只在托盘显示
     "opacity": 0.94,
     "pos_x": None,
     "pos_y": None,
@@ -311,11 +312,16 @@ class SettingsWindow:
         ttk.Checkbutton(frame, text="结束时播放提示音", variable=self.sound_var).grid(
             row=4, column=0, columnspan=2, sticky="w", pady=2)
 
-        ttk.Label(frame, text="提示：移动 exe 后请重新勾选一次开机自启。",
-                  foreground="#6b7280").grid(row=5, column=0, columnspan=2, sticky="w", pady=(10, 0))
+        self.panel_var = tk.BooleanVar(value=cfg.get("show_panel", False))
+        ttk.Checkbutton(frame, text="在桌面显示小面板（关闭则只在托盘显示）",
+                        variable=self.panel_var).grid(
+            row=5, column=0, columnspan=2, sticky="w", pady=2)
+
+        ttk.Label(frame, text="提示：移动 exe 后请重新勾选一次开机自启。\n倒计时可在任务栏托盘图标上悬停查看。",
+                  foreground="#6b7280").grid(row=6, column=0, columnspan=2, sticky="w", pady=(10, 0))
 
         btns = ttk.Frame(frame)
-        btns.grid(row=6, column=0, columnspan=2, sticky="e", pady=(16, 0))
+        btns.grid(row=7, column=0, columnspan=2, sticky="e", pady=(16, 0))
         ttk.Button(btns, text="取消", command=self.win.destroy).pack(side="right", padx=(8, 0))
         ttk.Button(btns, text="保存", command=self._save).pack(side="right")
 
@@ -340,10 +346,16 @@ class SettingsWindow:
             "look_far_seconds": look,
             "sound": self.sound_var.get(),
             "autostart": self.auto_var.get(),
+            "show_panel": self.panel_var.get(),
         })
         save_config(self.app.config)
         set_autostart(self.auto_var.get())
         self.app.apply_config(reset=True)
+        if self.panel_var.get():
+            self.app.root.deiconify()
+            self.app.root.attributes("-topmost", True)
+        else:
+            self.app.root.withdraw()
         self.win.destroy()
 
 
@@ -377,6 +389,8 @@ class EyeRestApp:
 
         self.root.protocol("WM_DELETE_WINDOW", self.quit)
         self._setup_tray()
+        if not self.config.get("show_panel", False):
+            self.root.withdraw()
         self._tick()
 
     # ---------- UI ----------
@@ -474,6 +488,24 @@ class EyeRestApp:
             self.countdown.configure(fg="#e8f0ff")
             self.canvas.itemconfigure(self.bar, fill="#34d399")
 
+        self._update_tray_title(mm, ss)
+
+    def _update_tray_title(self, mm: int, ss: int) -> None:
+        """托盘图标悬浮文字显示倒计时，面板隐藏时也能看到状态。"""
+        if self.state == "breaking":
+            text = "休息中 %02d:%02d · 远眺放松" % (mm, ss)
+        elif self.state == "paused":
+            text = "已暂停 %02d:%02d" % (mm, ss)
+        else:
+            text = "距离休息 %02d:%02d" % (mm, ss)
+        try:
+            if self.icon is not None:
+                self.icon.title = "%s  %s" % (APP_NAME, text)
+        except Exception:
+            pass
+        if self.demo:
+            print("[demo] tray_title=%s" % text, flush=True)
+
     # ---------- 计时 ----------
     def _log(self, event: str) -> None:
         if self.demo:
@@ -563,7 +595,7 @@ class EyeRestApp:
     # ---------- 托盘 ----------
     def _setup_tray(self) -> None:
         menu = pystray.Menu(
-            pystray.MenuItem("显示 / 隐藏面板",
+            pystray.MenuItem(lambda item: "隐藏桌面面板" if self._panel_visible() else "显示桌面面板",
                              lambda icon, item: self._tray(self.toggle_panel)),
             pystray.MenuItem("立即休息",
                              lambda icon, item: self._tray(self.start_break)),
@@ -582,12 +614,21 @@ class EyeRestApp:
     def _tray(self, fn) -> None:
         self.root.after(0, fn)
 
+    def _panel_visible(self) -> bool:
+        try:
+            return self.root.state() != "withdrawn"
+        except tk.TclError:
+            return False
+
     def toggle_panel(self) -> None:
-        if self.root.state() == "withdrawn":
+        if self._panel_visible():
+            self.root.withdraw()
+            self.config["show_panel"] = False
+        else:
             self.root.deiconify()
             self.root.attributes("-topmost", True)
-        else:
-            self.root.withdraw()
+            self.config["show_panel"] = True
+        save_config(self.config)
 
     def quit(self) -> None:
         try:
@@ -607,7 +648,7 @@ class EyeRestApp:
 
 def main() -> None:
     demo = "--demo" in sys.argv
-    hidden = "--hidden" in sys.argv
+    show_panel = "--show-panel" in sys.argv
     lock = acquire_lock()
     if lock is None:
         root = tk.Tk()
@@ -616,8 +657,8 @@ def main() -> None:
         root.destroy()
         return
     app = EyeRestApp(demo=demo)
-    if hidden:
-        app.root.withdraw()
+    if show_panel:
+        app.root.deiconify()
     app.root.mainloop()
 
 
