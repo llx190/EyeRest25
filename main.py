@@ -21,7 +21,7 @@ except ImportError:  # 非 Windows 环境下仍可运行界面
     winsound = None
 
 APP_NAME = "EyeRest25"
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 CONFIG_DIR = os.path.join(os.environ.get("APPDATA", os.path.expanduser("~")), APP_NAME)
 CONFIG_PATH = os.path.join(CONFIG_DIR, "config.json")
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
@@ -415,15 +415,15 @@ class EyeRestApp:
                                 fg="#8fb3d9", bg="#111c30")
         self.caption.pack()
 
-        self.canvas = tk.Canvas(main, width=192, height=6, bg="#1f2c44",
+        self.canvas = tk.Canvas(main, width=216, height=6, bg="#1f2c44",
                                 highlightthickness=0, bd=0)
         self.canvas.pack(pady=(8, 6))
-        self.bar = self.canvas.create_rectangle(0, 0, 192, 6, fill="#34d399", outline="")
+        self.bar = self.canvas.create_rectangle(0, 0, 216, 6, fill="#34d399", outline="")
 
         btns = tk.Frame(main, bg="#111c30")
         btns.pack(fill="x")
-        for text, cmd in (("休息", self.start_break), ("暂停", self.toggle_pause),
-                          ("设置", self.open_settings)):
+        for text, cmd in (("重开", self.restart), ("休息", self.start_break),
+                          ("暂停", self.toggle_pause), ("设置", self.open_settings)):
             tk.Button(btns, text=text, command=cmd, relief="flat", bd=0, padx=6, pady=2,
                       bg="#1f2c44", fg="#cfe0f5", activebackground="#2a3c5c",
                       activeforeground="#ffffff", font=("Microsoft YaHei UI", 9)).pack(
@@ -436,8 +436,8 @@ class EyeRestApp:
         px = self.config.get("pos_x")
         py = self.config.get("pos_y")
         if px is None or py is None:
-            px, py = x + w - 240, y + 120
-        px = max(x, min(px, x + w - 220))
+            px, py = x + w - 245, y + 120
+        px = max(x, min(px, x + w - 225))
         py = max(y, min(py, y + h - 160))
         self.root.geometry("+%d+%d" % (px, py))
 
@@ -453,6 +453,7 @@ class EyeRestApp:
 
     def _popup_menu(self, event) -> None:
         menu = tk.Menu(self.root, tearoff=0)
+        menu.add_command(label="重新开始计时", command=self.restart)
         menu.add_command(label="立即休息", command=self.start_break)
         menu.add_command(label="继续工作" if self.state == "paused" else "暂停计时",
                          command=self.toggle_pause)
@@ -467,7 +468,7 @@ class EyeRestApp:
         total = (self.config["rest_seconds"] if self.state == "breaking"
                  else self.config["work_seconds"])
         ratio = max(0.0, min(1.0, self.remaining / max(1, total)))
-        self.canvas.coords(self.bar, 0, 0, int(192 * ratio), 6)
+        self.canvas.coords(self.bar, 0, 0, int(216 * ratio), 6)
 
         mm, ss = divmod(max(0, self.remaining), 60)
         self.countdown.configure(text="%02d:%02d" % (mm, ss))
@@ -562,6 +563,21 @@ class EyeRestApp:
         self.state = "paused" if self.state == "working" else "working"
         self._refresh_ui()
 
+    def restart(self) -> None:
+        """重新开始一轮工作倒计时；若正在休息则先关闭弹窗回到工作。"""
+        if self.overlay is not None:
+            try:
+                self.overlay.win.destroy()
+            except tk.TclError:
+                pass
+            self.overlay = None
+            restore_window(self.last_work_hwnd)
+        self.state = "working"
+        self.remaining = self.config["work_seconds"]
+        self.root.attributes("-topmost", True)
+        self._refresh_ui()
+        self._log("restart")
+
     def toggle_autostart(self) -> None:
         enabled = not is_autostart()
         set_autostart(enabled)
@@ -597,6 +613,8 @@ class EyeRestApp:
         menu = pystray.Menu(
             pystray.MenuItem(lambda item: "隐藏桌面面板" if self._panel_visible() else "显示桌面面板",
                              lambda icon, item: self._tray(self.toggle_panel)),
+            pystray.MenuItem("重新开始计时",
+                             lambda icon, item: self._tray(self.restart)),
             pystray.MenuItem("立即休息",
                              lambda icon, item: self._tray(self.start_break)),
             pystray.MenuItem(lambda item: "继续工作" if self.state == "paused" else "暂停计时",
