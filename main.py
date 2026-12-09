@@ -21,7 +21,7 @@ except ImportError:  # 非 Windows 环境下仍可运行界面
     winsound = None
 
 APP_NAME = "EyeRest25"
-VERSION = "1.4.1"
+VERSION = "1.4.2"
 CONFIG_DIR = os.path.join(os.environ.get("APPDATA", os.path.expanduser("~")), APP_NAME)
 CONFIG_PATH = os.path.join(CONFIG_DIR, "config.json")
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
@@ -30,7 +30,7 @@ MUTEX_NAME = r"Local\EyeRest25_SingleInstance"
 DEFAULT_CONFIG = {
     "work_seconds": 1500,      # 25 分钟工作
     "rest_seconds": 20,        # 20 秒休息弹窗
-    "look_far_seconds": 20,    # 全程 20 秒远眺
+    "look_far_seconds": 18,    # 前 18 秒远眺，剩 2 秒缓冲
     "autostart": False,
     "sound": True,
     "show_panel": False,       # 默认不显示桌面面板，只在托盘显示
