@@ -21,7 +21,7 @@ except ImportError:  # 非 Windows 环境下仍可运行界面
     winsound = None
 
 APP_NAME = "EyeRest25"
-VERSION = "1.4.0"
+VERSION = "1.4.1"
 CONFIG_DIR = os.path.join(os.environ.get("APPDATA", os.path.expanduser("~")), APP_NAME)
 CONFIG_PATH = os.path.join(CONFIG_DIR, "config.json")
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
@@ -525,8 +525,9 @@ class EyeRestApp:
         if self.state == "working":
             self.remaining -= 1
             if self.remaining <= 0:
+                # 触发休息后不能 return，否则下面的 after 不再调度，
+                # 休息结束后主计时循环就永久停了（倒计时卡死）。
                 self.start_break()
-                return
             self._refresh_ui()
 
         self._log("tick")
