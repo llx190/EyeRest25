@@ -21,7 +21,7 @@ except ImportError:  # 非 Windows 环境下仍可运行界面
     winsound = None
 
 APP_NAME = "EyeRest25"
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 CONFIG_DIR = os.path.join(os.environ.get("APPDATA", os.path.expanduser("~")), APP_NAME)
 CONFIG_PATH = os.path.join(CONFIG_DIR, "config.json")
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
@@ -402,6 +402,10 @@ class EyeRestApp:
         title_bar.pack(fill="x")
         tk.Label(title_bar, text=APP_NAME, font=("Segoe UI", 10, "bold"),
                  fg="#8fb3d9", bg="#111c30").pack(side="left")
+        self.min_btn = tk.Label(title_bar, text="─", font=("Segoe UI", 14, "bold"),
+                                fg="#8fb3d9", bg="#111c30", cursor="hand2")
+        self.min_btn.pack(side="right", padx=(0, 8))
+        self.min_btn.bind("<Button-1>", lambda event: self.minimize_to_tray())
         self.status_dot = tk.Label(title_bar, text="●", font=("Segoe UI", 9),
                                    fg="#34d399", bg="#111c30")
         self.status_dot.pack(side="right")
@@ -537,6 +541,8 @@ class EyeRestApp:
         self.state = "working"
         self.remaining = self.config["work_seconds"]
         self.root.attributes("-topmost", True)
+        # 休息结束后显示面板，开始下一轮工作倒计时
+        self.root.deiconify()
         restore_window(self.last_work_hwnd)
         self._refresh_ui()
         self._log("rest_finished")
@@ -631,6 +637,12 @@ class EyeRestApp:
 
     def _tray(self, fn) -> None:
         self.root.after(0, fn)
+
+    def minimize_to_tray(self) -> None:
+        """把面板收进托盘，只留托盘图标。"""
+        self.root.withdraw()
+        self.config["show_panel"] = False
+        save_config(self.config)
 
     def _panel_visible(self) -> bool:
         try:
